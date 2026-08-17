@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1067806029908",
+    "project_id": "dotted-furnace-478612-r1",
+    "storage_bucket": "dotted-furnace-478612-r1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1067806029908:android:ec817eb7af6b63c33255c1",
+        "android_client_info": {
+          "package_name": "com.example.login_signup_ui"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD_Vnk7vHwX7-nJHz4NIWhCN_zlTBbWcaM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
