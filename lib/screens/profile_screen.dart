@@ -7,7 +7,12 @@ import 'settings_screen.dart';
 import '../services/auth_service.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  final ValueChanged<bool>? onThemeChanged;
+
+  const ProfileScreen({
+    super.key,
+    this.onThemeChanged,
+  });
 
   @override
   State<ProfileScreen> createState() =>
@@ -448,7 +453,7 @@ class _ProfileScreenState
     });
 
     try {
-      await AuthService().logout();
+      await AuthService().signOut();
 
       if (!mounted) return;
 

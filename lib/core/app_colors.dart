@@ -3,32 +3,45 @@ import 'package:flutter/material.dart';
 class AppColors {
   AppColors._();
 
-  static const Color primary = Color(0xFF4F46E5);
-  static const Color secondary = Color(0xFF7C3AED);
+  static const Color primary =
+      Color(0xff4F46E5);
 
-  static const Color background = Color(0xFFF8FAFC);
-  static const Color white = Colors.white;
+  static const Color secondary =
+      Color(0xff9333EA);
 
-  static const Color black = Color(0xFF111827);
+  static const Color background =
+      Color(0xffF6F7FB);
 
-  static const Color text = Color(0xFF1F2937);
+  static const Color white =
+      Colors.white;
 
-  static const Color hint = Color(0xFF9CA3AF);
+  static const Color black =
+      Color(0xff171725);
 
-  static const Color border = Color(0xFFE5E7EB);
+  static const Color text =
+      Color(0xff171725);
 
-  static const Color error = Color(0xFFEF4444);
+  static const Color grey =
+      Colors.grey;
 
-  static const Color success = Color(0xFF22C55E);
+  static const Color border =
+      Color(0xffEEEEF4);
 
-  static const Color card = Colors.white;
+  static const Color error =
+      Color(0xffDC2626);
 
-  static const LinearGradient primaryGradient = LinearGradient(
-    colors: [
-      Color(0xFF4F46E5),
-      Color(0xFF7C3AED),
-    ],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-  );
+  static const Color success =
+      Color(0xff059669);
+
+  static const Color warning =
+      Color(0xffEA580C);
+
+  static const Color darkBackground =
+      Color(0xff10111A);
+
+  static const Color darkCard =
+      Color(0xff191B27);
+
+  static const Color darkBorder =
+      Color(0xff2C2E3B);
 }

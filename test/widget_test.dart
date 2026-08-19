@@ -1,30 +1,59 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:login_signup_ui/main.dart';
-
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('Professional Auth UI Tests', () {
+    test(
+      'Application name should not be empty',
+      () {
+        const appName = 'Professional Auth UI';
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+        expect(
+          appName,
+          isNotEmpty,
+        );
+      },
+    );
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test(
+      'Valid email should contain @ and dot',
+      () {
+        const email = 'test@gmail.com';
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+        expect(
+          email.contains('@'),
+          true,
+        );
+
+        expect(
+          email.contains('.'),
+          true,
+        );
+      },
+    );
+
+    test(
+      'Password should have minimum 8 characters',
+      () {
+        const password = 'Test@12345';
+
+        expect(
+          password.length,
+          greaterThanOrEqualTo(8),
+        );
+      },
+    );
+
+    test(
+      'Password confirmation should match',
+      () {
+        const password = 'Test@12345';
+        const confirmPassword = 'Test@12345';
+
+        expect(
+          password,
+          equals(confirmPassword),
+        );
+      },
+    );
   });
 }

@@ -1,7 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../services/app_preferences.dart';
+import '../services/biometric_service.dart';
+import '../services/notification_service.dart';
+
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  final ValueChanged<bool>? onThemeChanged;
+
+  const SettingsScreen({
+    super.key,
+    this.onThemeChanged,
+  });
 
   @override
   State<SettingsScreen> createState() =>
@@ -14,49 +23,154 @@ class _SettingsScreenState
   bool biometric = false;
   bool darkMode = false;
 
-  String selectedLanguage = 'English';
-
-  // ============================================================
-  // BUILD
-  // ============================================================
+  String language = 'English';
 
   @override
-  Widget build(BuildContext context) {
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final savedNotifications =
+        await AppPreferences.getNotifications();
+
+    final savedBiometric =
+        await AppPreferences.getBiometricLogin();
+
+    final savedDarkMode =
+        await AppPreferences.getDarkMode();
+
+    if (!mounted) return;
+
+    setState(() {
+      notifications = savedNotifications;
+      biometric = savedBiometric;
+      darkMode = savedDarkMode;
+    });
+  }
+
+  Future<void> _toggleNotifications(
+    bool value,
+  ) async {
+    setState(() {
+      notifications = value;
+    });
+
+    await AppPreferences.setNotifications(
+      value,
+    );
+
+    if (value) {
+      await NotificationService.showNotification(
+        title: 'Notifications Enabled',
+        body:
+            'You will now receive app notifications.',
+      );
+    }
+  }
+
+  Future<void> _toggleBiometric(
+    bool value,
+  ) async {
+    if (value) {
+      final available =
+          await BiometricService.isAvailable();
+
+      if (!available) {
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Biometric authentication is not available on this device.',
+            ),
+          ),
+        );
+
+        return;
+      }
+
+      final authenticated =
+          await BiometricService.authenticate();
+
+      if (!authenticated) {
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Biometric verification failed.',
+            ),
+          ),
+        );
+
+        return;
+      }
+    }
+
+    setState(() {
+      biometric = value;
+    });
+
+    await AppPreferences.setBiometricLogin(
+      value,
+    );
+  }
+
+  Future<void> _toggleDarkMode(
+    bool value,
+  ) async {
+    setState(() {
+      darkMode = value;
+    });
+
+    await AppPreferences.setDarkMode(
+      value,
+    );
+
+    widget.onThemeChanged?.call(
+      value,
+    );
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) {
+    final isDark =
+        Theme.of(context).brightness ==
+            Brightness.dark;
+
+    final textColor = isDark
+        ? Colors.white
+        : const Color(0xff171725);
+
+    final secondaryColor = isDark
+        ? Colors.white54
+        : Colors.grey;
+
     return Scaffold(
       backgroundColor:
-          const Color(0xffF6F7FB),
+          Theme.of(context).scaffoldBackgroundColor,
 
       appBar: AppBar(
         backgroundColor:
-            const Color(0xffF6F7FB),
+            Theme.of(context).scaffoldBackgroundColor,
 
         elevation: 0,
 
-        leading: IconButton(
-          onPressed: () {
-            Navigator.pop(context);
-          },
+        centerTitle: false,
 
-          icon: const Icon(
-            Icons.arrow_back_rounded,
-            color:
-                Color(0xff171725),
-          ),
-        ),
-
-        title: const Text(
+        title: Text(
           'Settings',
 
           style: TextStyle(
-            color:
-                Color(0xff171725),
+            color: textColor,
             fontSize: 27,
-            fontWeight:
-                FontWeight.bold,
+            fontWeight: FontWeight.bold,
           ),
         ),
-
-        centerTitle: false,
       ),
 
       body: SafeArea(
@@ -77,30 +191,23 @@ class _SettingsScreenState
                 CrossAxisAlignment.start,
 
             children: [
-              const Text(
+              Text(
                 'Manage your app preferences',
 
                 style: TextStyle(
-                  color: Colors.grey,
+                  color: secondaryColor,
                   fontSize: 14,
                 ),
               ),
 
-              const SizedBox(
-                height: 25,
-              ),
-
-              // ==================================================
-              // GENERAL
-              // ==================================================
+              const SizedBox(height: 25),
 
               _sectionTitle(
                 'General',
+                textColor,
               ),
 
-              const SizedBox(
-                height: 10,
-              ),
+              const SizedBox(height: 10),
 
               _settingsTile(
                 icon:
@@ -110,33 +217,16 @@ class _SettingsScreenState
                     'Notifications',
 
                 subtitle:
-                    notifications
-                        ? 'Notifications are enabled'
-                        : 'Notifications are disabled',
+                    'Receive app notifications',
 
-                trailing:
-                    Switch.adaptive(
-                  value:
-                      notifications,
+                trailing: Switch(
+                  value: notifications,
 
                   activeColor:
-                      const Color(
-                    0xff4F46E5,
-                  ),
+                      const Color(0xff4F46E5),
 
                   onChanged:
-                      (value) {
-                    setState(() {
-                      notifications =
-                          value;
-                    });
-
-                    _showMessage(
-                      value
-                          ? 'Notifications enabled'
-                          : 'Notifications disabled',
-                    );
-                  },
+                      _toggleNotifications,
                 ),
               ),
 
@@ -148,51 +238,27 @@ class _SettingsScreenState
                     'Biometric Login',
 
                 subtitle:
-                    biometric
-                        ? 'Biometric login enabled'
-                        : 'Biometric login disabled',
+                    'Use fingerprint or face unlock',
 
-                trailing:
-                    Switch.adaptive(
-                  value:
-                      biometric,
+                trailing: Switch(
+                  value: biometric,
 
                   activeColor:
-                      const Color(
-                    0xff4F46E5,
-                  ),
+                      const Color(0xff4F46E5),
 
                   onChanged:
-                      (value) {
-                    setState(() {
-                      biometric =
-                          value;
-                    });
-
-                    _showMessage(
-                      value
-                          ? 'Biometric login enabled'
-                          : 'Biometric login disabled',
-                    );
-                  },
+                      _toggleBiometric,
                 ),
               ),
 
-              const SizedBox(
-                height: 25,
-              ),
-
-              // ==================================================
-              // APPEARANCE
-              // ==================================================
+              const SizedBox(height: 25),
 
               _sectionTitle(
                 'Appearance',
+                textColor,
               ),
 
-              const SizedBox(
-                height: 10,
-              ),
+              const SizedBox(height: 10),
 
               _settingsTile(
                 icon:
@@ -203,32 +269,17 @@ class _SettingsScreenState
 
                 subtitle:
                     darkMode
-                        ? 'Dark mode selected'
-                        : 'Light mode selected',
+                        ? 'Dark appearance enabled'
+                        : 'Light appearance enabled',
 
-                trailing:
-                    Switch.adaptive(
-                  value:
-                      darkMode,
+                trailing: Switch(
+                  value: darkMode,
 
                   activeColor:
-                      const Color(
-                    0xff4F46E5,
-                  ),
+                      const Color(0xff4F46E5),
 
                   onChanged:
-                      (value) {
-                    setState(() {
-                      darkMode =
-                          value;
-                    });
-
-                    _showMessage(
-                      value
-                          ? 'Dark mode selected'
-                          : 'Light mode selected',
-                    );
-                  },
+                      _toggleDarkMode,
                 ),
               ),
 
@@ -240,106 +291,27 @@ class _SettingsScreenState
                     'Language',
 
                 subtitle:
-                    selectedLanguage,
+                    language,
 
                 trailing:
                     const Icon(
-                  Icons
-                      .arrow_forward_ios_rounded,
-
+                  Icons.arrow_forward_ios_rounded,
                   size: 16,
-
-                  color:
-                      Colors.grey,
+                  color: Colors.grey,
                 ),
 
                 onTap:
                     _showLanguageDialog,
               ),
 
-              const SizedBox(
-                height: 25,
-              ),
-
-              // ==================================================
-              // SECURITY
-              // ==================================================
-
-              _sectionTitle(
-                'Security',
-              ),
-
-              const SizedBox(
-                height: 10,
-              ),
-
-              _settingsTile(
-                icon:
-                    Icons.lock_outline_rounded,
-
-                title:
-                    'App Lock',
-
-                subtitle:
-                    biometric
-                        ? 'Protected with biometric login'
-                        : 'Enable biometric login first',
-
-                trailing:
-                    const Icon(
-                  Icons
-                      .arrow_forward_ios_rounded,
-
-                  size: 16,
-
-                  color:
-                      Colors.grey,
-                ),
-
-                onTap:
-                    _showSecurityDialog,
-              ),
-
-              _settingsTile(
-                icon:
-                    Icons.privacy_tip_outlined,
-
-                title:
-                    'Privacy',
-
-                subtitle:
-                    'Manage your privacy preferences',
-
-                trailing:
-                    const Icon(
-                  Icons
-                      .arrow_forward_ios_rounded,
-
-                  size: 16,
-
-                  color:
-                      Colors.grey,
-                ),
-
-                onTap:
-                    _showPrivacyDialog,
-              ),
-
-              const SizedBox(
-                height: 25,
-              ),
-
-              // ==================================================
-              // SUPPORT
-              // ==================================================
+              const SizedBox(height: 25),
 
               _sectionTitle(
                 'Support',
+                textColor,
               ),
 
-              const SizedBox(
-                height: 10,
-              ),
+              const SizedBox(height: 10),
 
               _settingsTile(
                 icon:
@@ -353,13 +325,9 @@ class _SettingsScreenState
 
                 trailing:
                     const Icon(
-                  Icons
-                      .arrow_forward_ios_rounded,
-
+                  Icons.arrow_forward_ios_rounded,
                   size: 16,
-
-                  color:
-                      Colors.grey,
+                  color: Colors.grey,
                 ),
 
                 onTap:
@@ -378,66 +346,30 @@ class _SettingsScreenState
 
                 trailing:
                     const Icon(
-                  Icons
-                      .arrow_forward_ios_rounded,
-
+                  Icons.arrow_forward_ios_rounded,
                   size: 16,
-
-                  color:
-                      Colors.grey,
+                  color: Colors.grey,
                 ),
 
                 onTap:
                     _showAboutDialog,
               ),
 
-              const SizedBox(
-                height: 30,
-              ),
-
-              // ==================================================
-              // APP VERSION
-              // ==================================================
+              const SizedBox(height: 30),
 
               Center(
-                child: Column(
-                  children: [
-                    Text(
-                      'Professional Auth UI',
+                child: Text(
+                  'Professional Auth UI • 2026',
 
-                      style:
-                          TextStyle(
-                        color:
-                            Colors.grey.shade600,
+                  style: TextStyle(
+                    color:
+                        isDark
+                            ? Colors.white38
+                            : Colors.grey.shade500,
 
-                        fontSize: 13,
-
-                        fontWeight:
-                            FontWeight.w500,
-                      ),
-                    ),
-
-                    const SizedBox(
-                      height: 4,
-                    ),
-
-                    Text(
-                      'Version 1.0.0 • 2026',
-
-                      style:
-                          TextStyle(
-                        color:
-                            Colors.grey.shade400,
-
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
+                    fontSize: 12,
+                  ),
                 ),
-              ),
-
-              const SizedBox(
-                height: 10,
               ),
             ],
           ),
@@ -446,30 +378,20 @@ class _SettingsScreenState
     );
   }
 
-  // ============================================================
-  // SECTION TITLE
-  // ============================================================
-
   Widget _sectionTitle(
     String title,
+    Color color,
   ) {
     return Text(
       title,
 
-      style:
-          const TextStyle(
+      style: TextStyle(
         fontSize: 19,
-        fontWeight:
-            FontWeight.bold,
-        color:
-            Color(0xff171725),
+        fontWeight: FontWeight.bold,
+        color: color,
       ),
     );
   }
-
-  // ============================================================
-  // SETTINGS TILE
-  // ============================================================
 
   Widget _settingsTile({
     required IconData icon,
@@ -478,6 +400,10 @@ class _SettingsScreenState
     required Widget trailing,
     VoidCallback? onTap,
   }) {
+    final isDark =
+        Theme.of(context).brightness ==
+            Brightness.dark;
+
     return Container(
       margin:
           const EdgeInsets.only(
@@ -487,175 +413,86 @@ class _SettingsScreenState
       decoration:
           BoxDecoration(
         color:
-            Colors.white,
+            isDark
+                ? const Color(0xff191B27)
+                : Colors.white,
 
         borderRadius:
-            BorderRadius.circular(
-          18,
-        ),
+            BorderRadius.circular(18),
 
-        border: Border.all(
+        border:
+            Border.all(
           color:
-              const Color(
-            0xffEEEEF4,
-          ),
+              isDark
+                  ? const Color(0xff2C2E3B)
+                  : const Color(0xffEEEEF4),
         ),
-
-        boxShadow: [
-          BoxShadow(
-            color:
-                Colors.black.withOpacity(
-              .02,
-            ),
-
-            blurRadius: 8,
-
-            offset:
-                const Offset(0, 3),
-          ),
-        ],
       ),
 
-      child: Material(
-        color:
-            Colors.transparent,
+      child: ListTile(
+        onTap: onTap,
 
-        child: InkWell(
-          onTap:
-              onTap,
+        contentPadding:
+            const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 5,
+        ),
 
-          borderRadius:
-              BorderRadius.circular(
-            18,
+        leading: Container(
+          height: 44,
+          width: 44,
+
+          decoration:
+              BoxDecoration(
+            color:
+                const Color(0xff4F46E5)
+                    .withOpacity(.09),
+
+            borderRadius:
+                BorderRadius.circular(13),
           ),
 
-          child: Padding(
-            padding:
-                const EdgeInsets
-                    .symmetric(
-              horizontal: 16,
-              vertical: 10,
-            ),
-
-            child: Row(
-              children: [
-                // ==================================================
-                // ICON
-                // ==================================================
-
-                Container(
-                  height: 44,
-                  width: 44,
-
-                  decoration:
-                      BoxDecoration(
-                    color:
-                        const Color(
-                      0xff4F46E5,
-                    ).withOpacity(.09),
-
-                    borderRadius:
-                        BorderRadius.circular(
-                      13,
-                    ),
-                  ),
-
-                  child: Icon(
-                    icon,
-
-                    color:
-                        const Color(
-                      0xff4F46E5,
-                    ),
-
-                    size: 22,
-                  ),
-                ),
-
-                const SizedBox(
-                  width: 14,
-                ),
-
-                // ==================================================
-                // TEXT
-                // ==================================================
-
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment
-                            .start,
-
-                    children: [
-                      Text(
-                        title,
-
-                        maxLines: 1,
-
-                        overflow:
-                            TextOverflow
-                                .ellipsis,
-
-                        style:
-                            const TextStyle(
-                          fontSize: 15,
-
-                          fontWeight:
-                              FontWeight
-                                  .w600,
-
-                          color:
-                              Color(
-                            0xff171725,
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(
-                        height: 4,
-                      ),
-
-                      Text(
-                        subtitle,
-
-                        maxLines: 1,
-
-                        overflow:
-                            TextOverflow
-                                .ellipsis,
-
-                        style:
-                            const TextStyle(
-                          fontSize: 12,
-
-                          color:
-                              Colors.grey,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(
-                  width: 8,
-                ),
-
-                // ==================================================
-                // TRAILING
-                // ==================================================
-
-                trailing,
-              ],
-            ),
+          child: const Icon(
+            Icons.settings,
+            color:
+                Color(0xff4F46E5),
           ),
         ),
+
+        title: Text(
+          title,
+
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight:
+                FontWeight.w600,
+            color:
+                isDark
+                    ? Colors.white
+                    : const Color(0xff171725),
+          ),
+        ),
+
+        subtitle: Text(
+          subtitle,
+
+          maxLines: 1,
+          overflow:
+              TextOverflow.ellipsis,
+
+          style: TextStyle(
+            fontSize: 12,
+            color:
+                isDark
+                    ? Colors.white54
+                    : Colors.grey,
+          ),
+        ),
+
+        trailing: trailing,
       ),
     );
   }
-
-  // ============================================================
-  // LANGUAGE DIALOG
-  // ============================================================
 
   void _showLanguageDialog() {
     showDialog(
@@ -663,39 +500,53 @@ class _SettingsScreenState
 
       builder: (context) {
         return AlertDialog(
-          backgroundColor:
-              Colors.white,
-
-          shape:
-              RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(
-              22,
-            ),
-          ),
-
-          title: const Text(
+          title:
+              const Text(
             'Select Language',
-
-            style: TextStyle(
-              fontWeight:
-                  FontWeight.bold,
-            ),
           ),
 
-          content: Column(
+          content:
+              Column(
             mainAxisSize:
                 MainAxisSize.min,
 
             children: [
-              _languageOption(
-                flag: '🇬🇧',
-                language: 'English',
+              ListTile(
+                leading:
+                    const Text('🇬🇧'),
+
+                title:
+                    const Text('English'),
+
+                onTap: () {
+                  setState(() {
+                    language =
+                        'English';
+                  });
+
+                  Navigator.pop(
+                    context,
+                  );
+                },
               ),
 
-              _languageOption(
-                flag: '🇮🇳',
-                language: 'Hindi',
+              ListTile(
+                leading:
+                    const Text('🇮🇳'),
+
+                title:
+                    const Text('Hindi'),
+
+                onTap: () {
+                  setState(() {
+                    language =
+                        'Hindi';
+                  });
+
+                  Navigator.pop(
+                    context,
+                  );
+                },
               ),
             ],
           ),
@@ -704,184 +555,20 @@ class _SettingsScreenState
     );
   }
 
-  Widget _languageOption({
-    required String flag,
-    required String language,
-  }) {
-    final selected =
-        selectedLanguage ==
-            language;
-
-    return ListTile(
-      contentPadding:
-          EdgeInsets.zero,
-
-      leading: Text(
-        flag,
-        style:
-            const TextStyle(
-          fontSize: 24,
-        ),
-      ),
-
-      title: Text(
-        language,
-
-        style:
-            const TextStyle(
-          fontSize: 15,
-          fontWeight:
-              FontWeight.w500,
-        ),
-      ),
-
-      trailing:
-          selected
-              ? const Icon(
-                  Icons
-                      .check_circle_rounded,
-
-                  color:
-                      Color(0xff4F46E5),
-                )
-              : null,
-
-      onTap: () {
-        setState(() {
-          selectedLanguage =
-              language;
-        });
-
-        Navigator.pop(
-          context,
-        );
-
-        _showMessage(
-          '$language selected',
-        );
-      },
-    );
-  }
-
-  // ============================================================
-  // SECURITY DIALOG
-  // ============================================================
-
-  void _showSecurityDialog() {
+  void _showHelpDialog() {
     showDialog(
       context: context,
 
       builder: (context) {
         return AlertDialog(
-          shape:
-              RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(
-              22,
-            ),
+          title:
+              const Text(
+            'Help & Support',
           ),
 
-          title: Row(
-            children: [
-              Container(
-                height: 42,
-                width: 42,
-
-                decoration:
-                    BoxDecoration(
-                  color:
-                      const Color(
-                    0xff059669,
-                  ).withOpacity(.10),
-
-                  borderRadius:
-                      BorderRadius.circular(
-                    12,
-                  ),
-                ),
-
-                child: const Icon(
-                  Icons
-                      .security_rounded,
-
-                  color:
-                      Color(0xff059669),
-                ),
-              ),
-
-              const SizedBox(
-                width: 12,
-              ),
-
-              const Expanded(
-                child: Text(
-                  'Security',
-                  style:
-                      TextStyle(
-                    fontWeight:
-                        FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          content: Column(
-            mainAxisSize:
-                MainAxisSize.min,
-
-            children: [
-              _securityRow(
-                icon:
-                    Icons.email_outlined,
-
-                title:
-                    'Email Authentication',
-
-                status:
-                    'Enabled',
-              ),
-
-              const SizedBox(
-                height: 10,
-              ),
-
-              _securityRow(
-                icon:
-                    Icons.fingerprint_rounded,
-
-                title:
-                    'Biometric Login',
-
-                status:
-                    biometric
-                        ? 'Enabled'
-                        : 'Disabled',
-              ),
-
-              const SizedBox(
-                height: 15,
-              ),
-
-              Text(
-                biometric
-                    ? 'Your account has biometric protection enabled.'
-                    : 'Enable Biometric Login from Settings to add another layer of protection.',
-
-                textAlign:
-                    TextAlign.center,
-
-                style:
-                    const TextStyle(
-                  color:
-                      Colors.grey,
-
-                  fontSize: 12,
-
-                  height: 1.4,
-                ),
-              ),
-            ],
+          content:
+              const Text(
+            'For help with your account, login, verification or security settings, please contact support.',
           ),
 
           actions: [
@@ -891,133 +578,6 @@ class _SettingsScreenState
                   context,
                 );
               },
-
-              child:
-                  const Text('DONE'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _securityRow({
-    required IconData icon,
-    required String title,
-    required String status,
-  }) {
-    return Container(
-      padding:
-          const EdgeInsets.all(
-        12,
-      ),
-
-      decoration:
-          BoxDecoration(
-        color:
-            const Color(
-          0xffF7F7FA,
-        ),
-
-        borderRadius:
-            BorderRadius.circular(
-          14,
-        ),
-      ),
-
-      child: Row(
-        children: [
-          Icon(
-            icon,
-
-            color:
-                const Color(
-              0xff4F46E5,
-            ),
-
-            size: 20,
-          ),
-
-          const SizedBox(
-            width: 10,
-          ),
-
-          Expanded(
-            child: Text(
-              title,
-
-              style:
-                  const TextStyle(
-                fontSize: 13,
-
-                fontWeight:
-                    FontWeight.w600,
-              ),
-            ),
-          ),
-
-          Text(
-            status,
-
-            style:
-                const TextStyle(
-              color:
-                  Color(0xff059669),
-
-              fontSize: 11,
-
-              fontWeight:
-                  FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // PRIVACY DIALOG
-  // ============================================================
-
-  void _showPrivacyDialog() {
-    showDialog(
-      context: context,
-
-      builder: (context) {
-        return AlertDialog(
-          shape:
-              RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(
-              22,
-            ),
-          ),
-
-          title: const Text(
-            'Privacy',
-            style: TextStyle(
-              fontWeight:
-                  FontWeight.bold,
-            ),
-          ),
-
-          content: const Text(
-            'Your authentication information is handled through Firebase Authentication. Keep your password private and do not share your login credentials with anyone.',
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.5,
-              color: Colors.grey,
-            ),
-          ),
-
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(
-                  context,
-                );
-              },
-
               child:
                   const Text('OK'),
             ),
@@ -1026,289 +586,6 @@ class _SettingsScreenState
       },
     );
   }
-
-  // ============================================================
-  // HELP DIALOG
-  // ============================================================
-
-  void _showHelpDialog() {
-    showModalBottomSheet(
-      context: context,
-
-      backgroundColor:
-          Colors.transparent,
-
-      builder: (context) {
-        return Container(
-          padding:
-              const EdgeInsets.fromLTRB(
-            20,
-            15,
-            20,
-            30,
-          ),
-
-          decoration:
-              const BoxDecoration(
-            color:
-                Colors.white,
-
-            borderRadius:
-                BorderRadius.vertical(
-              top: Radius.circular(
-                28,
-              ),
-            ),
-          ),
-
-          child: Column(
-            mainAxisSize:
-                MainAxisSize.min,
-
-            children: [
-              Container(
-                height: 5,
-                width: 45,
-
-                decoration:
-                    BoxDecoration(
-                  color:
-                      const Color(
-                    0xffDDDEE7,
-                  ),
-
-                  borderRadius:
-                      BorderRadius.circular(
-                    10,
-                  ),
-                ),
-              ),
-
-              const SizedBox(
-                height: 25,
-              ),
-
-              Container(
-                height: 65,
-                width: 65,
-
-                decoration:
-                    BoxDecoration(
-                  color:
-                      const Color(
-                    0xff4F46E5,
-                  ).withOpacity(.10),
-
-                  shape:
-                      BoxShape.circle,
-                ),
-
-                child: const Icon(
-                  Icons
-                      .support_agent_rounded,
-
-                  color:
-                      Color(0xff4F46E5),
-
-                  size: 34,
-                ),
-              ),
-
-              const SizedBox(
-                height: 15,
-              ),
-
-              const Text(
-                'Help & Support',
-
-                style:
-                    TextStyle(
-                  fontSize: 21,
-
-                  fontWeight:
-                      FontWeight.bold,
-
-                  color:
-                      Color(0xff171725),
-                ),
-              ),
-
-              const SizedBox(
-                height: 8,
-              ),
-
-              const Text(
-                'Need help with your account or the application?',
-
-                textAlign:
-                    TextAlign.center,
-
-                style:
-                    TextStyle(
-                  color:
-                      Colors.grey,
-
-                  fontSize: 13,
-
-                  height: 1.4,
-                ),
-              ),
-
-              const SizedBox(
-                height: 20,
-              ),
-
-              _supportOption(
-                icon:
-                    Icons.help_outline_rounded,
-
-                title:
-                    'Frequently Asked Questions',
-              ),
-
-              _supportOption(
-                icon:
-                    Icons.contact_support_outlined,
-
-                title:
-                    'Contact Support',
-              ),
-
-              const SizedBox(
-                height: 10,
-              ),
-
-              SizedBox(
-                width:
-                    double.infinity,
-
-                height: 50,
-
-                child:
-                    ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(
-                      context,
-                    );
-                  },
-
-                  style:
-                      ElevatedButton
-                          .styleFrom(
-                    backgroundColor:
-                        const Color(
-                      0xff4F46E5,
-                    ),
-
-                    foregroundColor:
-                        Colors.white,
-
-                    elevation: 0,
-
-                    shape:
-                        RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(
-                        15,
-                      ),
-                    ),
-                  ),
-
-                  child:
-                      const Text(
-                    'DONE',
-                    style:
-                        TextStyle(
-                      fontWeight:
-                          FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _supportOption({
-    required IconData icon,
-    required String title,
-  }) {
-    return Container(
-      width:
-          double.infinity,
-
-      margin:
-          const EdgeInsets.only(
-        bottom: 10,
-      ),
-
-      padding:
-          const EdgeInsets.all(
-        14,
-      ),
-
-      decoration:
-          BoxDecoration(
-        color:
-            const Color(
-          0xffF7F7FA,
-        ),
-
-        borderRadius:
-            BorderRadius.circular(
-          15,
-        ),
-      ),
-
-      child: Row(
-        children: [
-          Icon(
-            icon,
-
-            color:
-                const Color(
-              0xff4F46E5,
-            ),
-          ),
-
-          const SizedBox(
-            width: 12,
-          ),
-
-          Expanded(
-            child: Text(
-              title,
-
-              style:
-                  const TextStyle(
-                fontSize: 13,
-
-                fontWeight:
-                    FontWeight.w600,
-              ),
-            ),
-          ),
-
-          const Icon(
-            Icons
-                .arrow_forward_ios_rounded,
-
-            size: 14,
-
-            color:
-                Colors.grey,
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ============================================================
-  // ABOUT
-  // ============================================================
 
   void _showAboutDialog() {
     showDialog(
@@ -1316,110 +593,16 @@ class _SettingsScreenState
 
       builder: (context) {
         return AlertDialog(
-          shape:
-              RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(
-              22,
-            ),
-          ),
-
-          title: const Text(
+          title:
+              const Text(
             'About App',
-
-            style: TextStyle(
-              fontWeight:
-                  FontWeight.bold,
-            ),
           ),
 
-          content: Column(
-            mainAxisSize:
-                MainAxisSize.min,
-
-            children: [
-              Container(
-                height: 70,
-                width: 70,
-
-                decoration:
-                    const BoxDecoration(
-                  shape:
-                      BoxShape.circle,
-
-                  gradient:
-                      LinearGradient(
-                    colors: [
-                      Color(0xff4F46E5),
-                      Color(0xff9333EA),
-                    ],
-                  ),
-                ),
-
-                child: const Icon(
-                  Icons
-                      .shield_rounded,
-
-                  color:
-                      Colors.white,
-
-                  size: 34,
-                ),
-              ),
-
-              const SizedBox(
-                height: 15,
-              ),
-
+          content:
               const Text(
-                'Professional Auth UI',
-
-                style:
-                    TextStyle(
-                  fontSize: 18,
-
-                  fontWeight:
-                      FontWeight.bold,
-                ),
-              ),
-
-              const SizedBox(
-                height: 6,
-              ),
-
-              const Text(
-                'Version 1.0.0',
-
-                style:
-                    TextStyle(
-                  color:
-                      Colors.grey,
-
-                  fontSize: 13,
-                ),
-              ),
-
-              const SizedBox(
-                height: 15,
-              ),
-
-              const Text(
-                'A modern Flutter authentication application powered by Firebase Authentication.',
-
-                textAlign:
-                    TextAlign.center,
-
-                style:
-                    TextStyle(
-                  color:
-                      Colors.grey,
-
-                  fontSize: 12,
-
-                  height: 1.5,
-                ),
-              ),
-            ],
+            'Professional Auth UI\n\n'
+            'Version 1.0.0\n'
+            '© 2026 Professional Auth UI',
           ),
 
           actions: [
@@ -1429,40 +612,12 @@ class _SettingsScreenState
                   context,
                 );
               },
-
               child:
                   const Text('OK'),
             ),
           ],
         );
       },
-    );
-  }
-
-  // ============================================================
-  // MESSAGE
-  // ============================================================
-
-  void _showMessage(
-    String message,
-  ) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(
-      SnackBar(
-        content:
-            Text(message),
-
-        behavior:
-            SnackBarBehavior.floating,
-
-        duration:
-            const Duration(
-          seconds: 2,
-        ),
-      ),
     );
   }
 }

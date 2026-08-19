@@ -1,129 +1,304 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore =
+      FirebaseFirestore.instance;
 
-  // =========================================================
+  // ============================================================
   // CREATE ACCOUNT
-  // =========================================================
+  // ============================================================
 
   Future<UserCredential> createAccount({
     required String email,
     required String password,
+    String? name,
+    String? mobile,
   }) async {
     try {
-      final UserCredential credential =
+      final credential =
           await _auth.createUserWithEmailAndPassword(
         email: email.trim().toLowerCase(),
         password: password,
       );
 
-      final User? user = credential.user;
+      final user = credential.user;
 
-      if (user != null) {
-        await user.sendEmailVerification();
+      if (user == null) {
+        throw Exception(
+          'Unable to create Firebase account.',
+        );
       }
+
+      // Save display name in Firebase Authentication.
+      if (name != null &&
+          name.trim().isNotEmpty) {
+        await user.updateDisplayName(
+          name.trim(),
+        );
+      }
+
+      // ========================================================
+      // SEND VERIFICATION EMAIL
+      // ========================================================
+
+      await user.sendEmailVerification();
+
+      // ========================================================
+      // SAVE USER IN FIRESTORE
+      // ========================================================
+
+      await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .set(
+        {
+          'uid': user.uid,
+          'name': name?.trim() ?? '',
+          'email': user.email ?? email,
+          'mobile': mobile?.trim() ?? '',
+          'emailVerified': false,
+          'createdAt':
+              FieldValue.serverTimestamp(),
+          'updatedAt':
+              FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      // ========================================================
+      // ACCOUNT CREATED ACTIVITY
+      // ========================================================
+
+      await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('activities')
+          .add(
+        {
+          'type': 'account_created',
+          'title': 'Account Created',
+          'description':
+              'Your account was successfully created.',
+          'createdAt':
+              FieldValue.serverTimestamp(),
+        },
+      );
 
       return credential;
     } on FirebaseAuthException catch (e) {
-      throw _getAuthErrorMessage(e);
-    } catch (e) {
-      throw e.toString();
+      throw Exception(
+        _getAuthErrorMessage(e),
+      );
     }
   }
 
-  // =========================================================
+  // ============================================================
   // LOGIN
-  // =========================================================
+  // ============================================================
 
   Future<UserCredential> login({
     required String email,
     required String password,
   }) async {
     try {
-      final UserCredential credential =
+      final credential =
           await _auth.signInWithEmailAndPassword(
         email: email.trim().toLowerCase(),
         password: password,
       );
 
-      User? user = credential.user;
+      final user = credential.user;
 
       if (user == null) {
-        throw 'Unable to login. Please try again.';
+        throw Exception(
+          'Unable to login.',
+        );
       }
 
       // IMPORTANT:
-      // Get latest Firebase user information.
+      // Get the latest verification status from Firebase.
       await user.reload();
 
-      user = _auth.currentUser;
+      final refreshedUser =
+          _auth.currentUser;
 
-      if (user == null) {
-        throw 'Unable to login. Please try again.';
+      if (refreshedUser == null) {
+        throw Exception(
+          'Unable to load user account.',
+        );
       }
 
-      // Check email verification
-      if (!user.emailVerified) {
-        await _auth.signOut();
+      // ========================================================
+      // BLOCK UNVERIFIED USERS
+      // ========================================================
 
-        throw 'Please verify your Gmail address before logging in.';
+      if (!refreshedUser.emailVerified) {
+        throw Exception(
+          'Please verify your Gmail address before logging in.',
+        );
       }
+
+      // ========================================================
+      // UPDATE FIRESTORE USER STATUS
+      // ========================================================
+
+      await _firestore
+          .collection('users')
+          .doc(refreshedUser.uid)
+          .set(
+        {
+          'emailVerified': true,
+          'updatedAt':
+              FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+
+      // ========================================================
+      // LOGIN ACTIVITY
+      // ========================================================
+
+      await _firestore
+          .collection('users')
+          .doc(refreshedUser.uid)
+          .collection('activities')
+          .add(
+        {
+          'type': 'login',
+          'title': 'Login Successful',
+          'description':
+              'You successfully logged into your account.',
+          'createdAt':
+              FieldValue.serverTimestamp(),
+        },
+      );
 
       return credential;
     } on FirebaseAuthException catch (e) {
-      throw _getAuthErrorMessage(e);
-    } catch (e) {
-      throw e.toString();
-    }
-  }
-
-  // =========================================================
-  // RESEND VERIFICATION EMAIL
-  // =========================================================
-
-  Future<void> resendVerificationEmail({
-    required String email,
-    required String password,
-  }) async {
-    try {
-      final UserCredential credential =
-          await _auth.signInWithEmailAndPassword(
-        email: email.trim().toLowerCase(),
-        password: password,
+      throw Exception(
+        _getAuthErrorMessage(e),
       );
-
-      final User? user = credential.user;
-
-      if (user == null) {
-        throw 'Unable to find your account.';
-      }
-
-      await user.reload();
-
-      final User? refreshedUser = _auth.currentUser;
-
-      if (refreshedUser == null) {
-        throw 'Unable to find your account.';
-      }
-
-      if (refreshedUser.emailVerified) {
-        throw 'Your Gmail is already verified. You can login now.';
-      }
-
-      await refreshedUser.sendEmailVerification();
-
-      await _auth.signOut();
-    } on FirebaseAuthException catch (e) {
-      throw _getAuthErrorMessage(e);
-    } catch (e) {
-      throw e.toString();
     }
   }
 
-  // =========================================================
+  // ============================================================
+  // RESEND VERIFICATION EMAIL
+  // ============================================================
+
+  Future<void> resendVerificationEmail() async {
+    final user = _auth.currentUser;
+
+    if (user == null) {
+      throw Exception(
+        'No logged-in user found.',
+      );
+    }
+
+    await user.reload();
+
+    final refreshedUser =
+        _auth.currentUser;
+
+    if (refreshedUser == null) {
+      throw Exception(
+        'Unable to load your account.',
+      );
+    }
+
+    if (refreshedUser.emailVerified) {
+      throw Exception(
+        'Your email is already verified.',
+      );
+    }
+
+    await refreshedUser.sendEmailVerification();
+  }
+
+  // ============================================================
+  // CHECK EMAIL VERIFICATION
+  // ============================================================
+
+  Future<bool> checkEmailVerification() async {
+    final user = _auth.currentUser;
+
+    if (user == null) {
+      return false;
+    }
+
+    await user.reload();
+
+    final refreshedUser =
+        _auth.currentUser;
+
+    if (refreshedUser == null) {
+      return false;
+    }
+
+    final verified =
+        refreshedUser.emailVerified;
+
+    // Update Firestore when verification succeeds.
+    if (verified) {
+      await _firestore
+          .collection('users')
+          .doc(refreshedUser.uid)
+          .set(
+        {
+          'emailVerified': true,
+          'updatedAt':
+              FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+    }
+
+    return verified;
+  }
+
+  // ============================================================
+  // LOGOUT
+  // ============================================================
+
+  Future<void> logout() async {
+    final user = _auth.currentUser;
+
+    if (user != null) {
+      try {
+        await _firestore
+            .collection('users')
+            .doc(user.uid)
+            .collection('activities')
+            .add(
+          {
+            'type': 'logout',
+            'title': 'Logged Out',
+            'description':
+                'You logged out of your account.',
+            'createdAt':
+                FieldValue.serverTimestamp(),
+          },
+        );
+      } catch (_) {
+        // Do not block logout if activity logging fails.
+      }
+    }
+
+    await _auth.signOut();
+  }
+
+  // ============================================================
+  // SIGN OUT
+  // ============================================================
+
+  Future<void> signOut() async {
+    await logout();
+  }
+
+  // ============================================================
   // RESET PASSWORD
-  // =========================================================
+  // ============================================================
 
   Future<void> resetPassword({
     required String email,
@@ -133,47 +308,31 @@ class AuthService {
         email: email.trim().toLowerCase(),
       );
     } on FirebaseAuthException catch (e) {
-      throw _getAuthErrorMessage(e);
-    } catch (e) {
-      throw 'Unable to send password reset email.';
+      throw Exception(
+        _getAuthErrorMessage(e),
+      );
     }
   }
 
-  // =========================================================
-  // LOGOUT
-  // =========================================================
-
-  Future<void> logout() async {
-    await _auth.signOut();
-  }
-
-  // =========================================================
-  // CURRENT USER
-  // =========================================================
-
-  User? get currentUser {
-    return _auth.currentUser;
-  }
-
-  // =========================================================
-  // ERROR HANDLER
-  // =========================================================
+  // ============================================================
+  // AUTH ERROR MESSAGES
+  // ============================================================
 
   String _getAuthErrorMessage(
     FirebaseAuthException e,
   ) {
     switch (e.code) {
+      case 'email-already-in-use':
+        return 'This Gmail address is already registered.';
+
       case 'invalid-email':
         return 'Please enter a valid Gmail address.';
 
-      case 'email-already-in-use':
-        return 'This Gmail is already registered. Please login.';
-
       case 'weak-password':
-        return 'Password is too weak.';
+        return 'The password is too weak.';
 
       case 'user-not-found':
-        return 'No account found with this Gmail.';
+        return 'No account found with this Gmail address.';
 
       case 'wrong-password':
       case 'invalid-credential':
@@ -188,12 +347,9 @@ class AuthService {
       case 'network-request-failed':
         return 'Network error. Please check your internet connection.';
 
-      case 'operation-not-allowed':
-        return 'Email/Password authentication is not enabled in Firebase.';
-
       default:
         return e.message ??
-            'Authentication failed. Please try again.';
+            'Authentication failed.';
     }
   }
 }

@@ -1,215 +1,189 @@
 import 'dart:async';
 
-import 'package:animated_text_kit/animated_text_kit.dart';
 import 'package:flutter/material.dart';
 
-import 'login_screen.dart';
+import '../main.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  final ValueChanged<bool>? onThemeChanged;
+
+  const SplashScreen({
+    super.key,
+    this.onThemeChanged,
+  });
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  State<SplashScreen> createState() =>
+      _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState
+    extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
+  late AnimationController controller;
 
-  late AnimationController _controller;
+  late Animation<double> scale;
 
-  late Animation<double> _animation;
+  late Animation<double> fade;
 
   @override
   void initState() {
     super.initState();
 
-    _controller = AnimationController(
+    controller =
+        AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration:
+          const Duration(
+        milliseconds: 1200,
+      ),
     );
 
-    _animation = CurvedAnimation(
-      parent: _controller,
+    scale =
+        CurvedAnimation(
+      parent: controller,
       curve: Curves.easeOutBack,
     );
 
-    _controller.forward();
+    fade =
+        CurvedAnimation(
+      parent: controller,
+      curve: Curves.easeIn,
+    );
+
+    controller.forward();
 
     Timer(
-      const Duration(seconds: 3),
-      () {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => const LoginScreen(),
-          ),
-        );
-      },
+      const Duration(
+        milliseconds: 2200,
+      ),
+      _goNext,
+    );
+  }
+
+  void _goNext() {
+    if (!mounted) return;
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AuthGate(
+          onThemeChanged:
+              widget.onThemeChanged,
+        ),
+      ),
     );
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-
+  Widget build(
+    BuildContext context,
+  ) {
     return Scaffold(
-
       body: Container(
-
         width: double.infinity,
+        height: double.infinity,
 
-        decoration: const BoxDecoration(
-
-          gradient: LinearGradient(
-
+        decoration:
+            const BoxDecoration(
+          gradient:
+              LinearGradient(
+            begin:
+                Alignment.topLeft,
+            end:
+                Alignment.bottomRight,
             colors: [
-
               Color(0xff4F46E5),
-
               Color(0xff6D28D9),
-
               Color(0xff9333EA),
-
             ],
-
-            begin: Alignment.topLeft,
-
-            end: Alignment.bottomRight,
-
           ),
-
         ),
 
         child: Center(
+          child: FadeTransition(
+            opacity: fade,
 
-          child: ScaleTransition(
+            child: ScaleTransition(
+              scale: scale,
 
-            scale: _animation,
+              child: Column(
+                mainAxisSize:
+                    MainAxisSize.min,
 
-            child: Column(
+                children: [
+                  Container(
+                    height: 105,
+                    width: 105,
 
-              mainAxisAlignment: MainAxisAlignment.center,
+                    decoration:
+                        BoxDecoration(
+                      color:
+                          Colors.white,
 
-              children: [
-
-                Container(
-
-                  height: 130,
-
-                  width: 130,
-
-                  decoration: BoxDecoration(
-
-                    color: Colors.white,
-
-                    borderRadius:
-                        BorderRadius.circular(35),
-
-                    boxShadow: [
-
-                      BoxShadow(
-
-                        color: Colors.black26,
-
-                        blurRadius: 20,
-
-                      )
-
-                    ],
-
-                  ),
-
-                  child: const Icon(
-
-                    Icons.lock,
-
-                    color: Color(0xff4F46E5),
-
-                    size: 70,
-
-                  ),
-
-                ),
-
-                const SizedBox(height: 35),
-
-                AnimatedTextKit(
-
-                  totalRepeatCount: 1,
-
-                  animatedTexts: [
-
-                    FadeAnimatedText(
-
-                      "Professional Auth",
-
-                      textStyle: const TextStyle(
-
-                        color: Colors.white,
-
-                        fontSize: 32,
-
-                        fontWeight: FontWeight.bold,
-
+                      borderRadius:
+                          BorderRadius.circular(
+                        30,
                       ),
-
                     ),
 
-                  ],
+                    child:
+                        const Icon(
+                      Icons
+                          .security_rounded,
 
-                ),
+                      size: 58,
 
-                const SizedBox(height: 10),
-
-                const Text(
-
-                  "Secure Login System",
-
-                  style: TextStyle(
-
-                    color: Colors.white70,
-
-                    fontSize: 18,
-
+                      color:
+                          Color(
+                        0xff4F46E5,
+                      ),
+                    ),
                   ),
 
-                ),
-
-                const SizedBox(height: 45),
-
-                const SizedBox(
-
-                  height: 35,
-
-                  width: 35,
-
-                  child: CircularProgressIndicator(
-
-                    color: Colors.white,
-
-                    strokeWidth: 3,
-
+                  const SizedBox(
+                    height: 25,
                   ),
 
-                ),
+                  const Text(
+                    'Professional Auth UI',
 
-              ],
+                    style:
+                        TextStyle(
+                      color:
+                          Colors.white,
+                      fontSize: 25,
+                      fontWeight:
+                          FontWeight.bold,
+                    ),
+                  ),
 
+                  const SizedBox(
+                    height: 8,
+                  ),
+
+                  const Text(
+                    'Secure • Simple • Professional',
+
+                    style:
+                        TextStyle(
+                      color:
+                          Colors.white70,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
             ),
-
           ),
-
         ),
-
       ),
-
     );
-
   }
-
 }
